@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useFx, useMoney } from '../lib/hooks';
 import { firstTradeYear, yearResults, yearReturn, type MonthResult, type PerfInput } from '../lib/performance';
 
 const MONTHS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
@@ -16,16 +17,17 @@ function tint(r: number | null): string | undefined {
   return `color-mix(in srgb, var(${r >= 0 ? '--c-income' : '--c-danger'}) ${pct}%, var(--c-surface))`;
 }
 
-function Cell({ r, index, year }: { r: MonthResult; index: number; year: number }) {
+function Cell({ r, index, year, gain }: { r: MonthResult; index: number; year: number; gain: string }) {
   const has = r.ret !== null;
   const label = has
-    ? `${NAMES[index]} de ${year}: ${fmt(r.ret!)} %, ${KIND_TEXT[r.kind]}${r.partial ? ', mes en curso' : ''}`
+    ? `${NAMES[index]} de ${year}: ${fmt(r.ret!)} %, ${gain}, ${KIND_TEXT[r.kind]}${r.partial ? ', mes en curso' : ''}`
     : `${NAMES[index]} de ${year}: sin datos`;
   return (
-    <li aria-label={label} className={`relative flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-md border ${r.partial ? 'border-accent' : 'border-border'} ${has ? '' : 'opacity-50'}`}
+    <li aria-label={label} className={`relative flex min-h-[80px] flex-col items-center justify-center gap-0.5 rounded-md border ${r.partial ? 'border-accent' : 'border-border'} ${has ? '' : 'opacity-50'}`}
       style={{ background: tint(r.ret) ?? 'var(--c-surface-2)' }}>
       <span className="text-caption text-text-muted">{MONTHS[index]}</span>
       <span className="num text-headline">{has ? fmt(r.ret!) : '·'}</span>
+      {has && <span className="num text-caption text-text-muted">{gain}</span>}
       {has && r.kind === 'real' && <i aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-pill bg-accent" />}
       {has && r.kind === 'imported' && <i aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-pill border border-accent" />}
     </li>
@@ -36,6 +38,9 @@ export function MonthlyReturns({ input }: { input: PerfInput }) {
   const thisYear = Number(input.today.slice(0, 4));
   const first = firstTradeYear(input.trades);
   const [year, setYear] = useState(thisYear);
+  const money = useMoney();
+  const { main } = useFx();
+  const signed = (cents: number) => `${cents >= 0 ? '+' : '−'}${money(Math.abs(cents), main)}`;
 
   if (first === null) {
     return (
@@ -46,7 +51,9 @@ export function MonthlyReturns({ input }: { input: PerfInput }) {
     );
   }
   const results = yearResults(input, year);
-  const total = yearReturn(results);
+  const total = yearReturn(input, year);
+  // Si falta algún cierre, ese mes va estimado y la suma de los meses puede no llegar al total del año.
+  const loose = total ? total.gainCents - results.reduce((s, r) => s + r.gainCents, 0) : 0;
 
   return (
     <section className="mb-6" aria-label="Rendimiento mensual">
@@ -59,14 +66,17 @@ export function MonthlyReturns({ input }: { input: PerfInput }) {
         </div>
       </div>
       <ul className="grid grid-cols-4 gap-2">
-        {results.map((r, i) => <Cell key={r.month} r={r} index={i} year={year} />)}
+        {results.map((r, i) => <Cell key={r.month} r={r} index={i} year={year} gain={signed(r.gainCents)} />)}
       </ul>
       <div className="card mt-3 flex min-h-tap items-center justify-between px-4 py-3">
         <span>Rentabilidad {year}</span>
-        <span className={`num text-title ${total === null ? 'text-text-muted' : total >= 0 ? 'text-income' : 'text-danger'}`}>{total === null ? '—' : `${fmt(total, 2)} %`}</span>
+        <span className={`text-right ${total === null ? 'text-text-muted' : total.ret >= 0 ? 'text-income' : 'text-danger'}`}>
+          <span className="num block text-title">{total === null ? '—' : `${fmt(total.ret, 2)} %`}</span>
+          {total && <span className="num block text-footnote">{signed(total.gainCents)}</span>}
+        </span>
       </div>
       <p className="mt-2 text-footnote text-text-muted">
-        Rentabilidad mensual ponderada por aportaciones (Modified Dietz). <i aria-hidden="true" className="inline-block size-1.5 rounded-pill bg-accent align-middle" /> cierre real, guardado el último día del mes.{' '}
+        Lo que has ganado entre el dinero que tenías puesto. {Math.abs(loose) >= 100 && `Hay ${signed(loose)} sin repartir entre los meses porque falta algún cierre. `}<i aria-hidden="true" className="inline-block size-1.5 rounded-pill bg-accent align-middle" /> cierre real, guardado el último día del mes.{' '}
         <i aria-hidden="true" className="inline-block size-1.5 rounded-pill border border-accent align-middle" /> cierre importado de tu app anterior. Sin marca: estimado con el precio de tus compras.
       </p>
     </section>

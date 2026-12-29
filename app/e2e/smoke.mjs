@@ -561,7 +561,7 @@ await step('rendimiento mensual en Cartera', async () => {
   await p.goto(BASE + '#/investments'); await p.waitForTimeout(600);
   check('la tarjeta circular ya no está y sí el rendimiento mensual', (await p.getByRole('heading', { name: 'Rendimiento mensual' }).count()) === 1 && (await p.locator('.recharts-wrapper').count()) === 0);
   await p.getByRole('button', { name: 'Año anterior' }).click(); await p.waitForTimeout(300);
-  check('febrero (primera compra) rinde +0,0 y marzo +7,3 estimado con el precio de tus compras', await cell('febrero', 'estimado').getByText('+0,0').isVisible() && await cell('marzo', 'estimado').getByText('+7,3').isVisible(),
+  check('febrero (primera compra) rinde +0,0 y marzo +6,5 estimado con el precio de tus compras', await cell('febrero', 'estimado').getByText('+0,0', { exact: true }).isVisible() && await cell('marzo', 'estimado').getByText('+6,5').isVisible(),
     (await p.getByRole('listitem').allInnerTexts()).join('|').replace(/\n/g, ' ').slice(0, 200));
   check('los meses sin datos salen vacíos', await p.getByRole('listitem', { name: new RegExp(`^enero de ${Y}: sin datos`) }).isVisible());
   await shot('S08c-rendimiento.png');
@@ -577,7 +577,7 @@ await step('rendimiento mensual en Cartera', async () => {
   check('la vista previa trae 2 de 3 y descarta el mes sin terminar', await p.getByText('Vista previa: 2 de 3').isVisible() && await p.getByText('mes sin terminar').isVisible());
   await p.getByRole('button', { name: 'Importar 2' }).click(); await p.waitForTimeout(400);
   await p.goto(BASE + '#/investments'); await p.getByRole('button', { name: 'Año anterior' }).click(); await p.waitForTimeout(400);
-  check('con los dos cierres importados, marzo pasa a +10,9 como «cierre importado»', await cell('marzo', 'cierre importado').getByText('+10,9').isVisible());
+  check('con los dos cierres importados, marzo pasa a +9,7 como «cierre importado»', await cell('marzo', 'cierre importado').getByText('+9,7').isVisible());
 
   // 3) fotos reales del servicio (simulado): marzo a 11 € y abril a 12 €
   await ctx.route('https://avisos.test/snapshots', (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'content-type': 'application/json' },
@@ -597,8 +597,8 @@ await step('rendimiento mensual en Cartera', async () => {
   await p.goto(BASE + '#/investments'); await p.getByRole('button', { name: 'Año anterior' }).click(); await p.waitForTimeout(400);
   check('abril sale +9,1 como «cierre real» (fotos de marzo 11 € y abril 12 €)', await cell('abril', 'cierre real').getByText('+9,1').isVisible(),
     (await p.getByRole('listitem').allInnerTexts()).join('|').replace(/\n/g, ' ').slice(0, 240));
-  check('marzo (inicio importado, fin con foto real) sale +7,3 como «cierre importado»', await cell('marzo', 'cierre importado').getByText('+7,3').isVisible());
-  check('hay rentabilidad del año', (await p.getByText(`Rentabilidad ${Y}`).isVisible()));
+  check('marzo (inicio importado, fin con foto real) sale +6,5 como «cierre importado»', await cell('marzo', 'cierre importado').getByText('+6,5').isVisible());
+  check('la rentabilidad del año es la ganancia entre lo invertido: +25 € de 155 € = +16,13 %', await p.getByText(`Rentabilidad ${Y}`).isVisible() && await p.getByText('+16,13 %').isVisible());
   await shot('S08d-rendimiento-cierres.png');
 });
 

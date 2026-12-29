@@ -33,3 +33,6 @@ Limitaciones conocidas
 ## Rendimiento mensual (Cartera)
 Se sustituye el gráfico circular por una cuadrícula 4×3 de rentabilidad mensual (Dietz modificado; el año compone los meses). Los cierres reales los toma el Cloudflare Worker el último día de cada mes y la app los sincroniza al abrirse; los de la app anterior se importan desde Ajustes > Copia. Regla: solo se usan datos de mercado si existen en ambos extremos del mes; si no, el mes entero se estima con el precio de tus compras (evita rentabilidades falsas al mezclar fuentes). Los totales importados solo se aceptan si están entre el 90 % y el 125 % de lo invertido.
 Pruebas: 99 unitarias en la app, 28 en el servicio y el recorrido E2E ampliado.
+
+## Rentabilidad de tu dinero en vez de la de los fondos
+A petición del usuario, «Rendimiento mensual» deja Dietz y los meses encadenados. Cada mes y el año usan la misma cuenta: ganado / (valor al empezar + compras del periodo), con los euros ganados debajo. El total del año coincide con el del banco. Sin cierre de diciembre, el año usa el último precio conocido de cada fondo.

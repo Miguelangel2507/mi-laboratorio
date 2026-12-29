@@ -20,8 +20,8 @@ describe('fechas de cierre', () => {
   });
 });
 
-describe('Modified Dietz', () => {
-  it('pondera una aportación a mitad de mes', () => {
+describe('rentabilidad de cada mes', () => {
+  it('divide lo ganado entre el valor inicial más lo aportado en el mes', () => {
     // 1.000 € a final de mes anterior (importado), +500 € el día 16 de un mes de 30 días, 1.600 € al cierre.
     const i = input({
       today: '2026-07-20',
@@ -31,7 +31,8 @@ describe('Modified Dietz', () => {
     });
     const r = monthlyReturn(i, '2026-04');
     expect(r.flowsCents).toBe(50000);
-    expect(pct(r.ret)).toBe(8.11); // 100 / (1000 + 500 × 14/30)
+    expect(pct(r.ret)).toBe(6.67); // 100 / (1000 + 500)
+    expect(r.gainCents).toBe(10000);
     expect(r.kind).toBe('imported');
   });
 
@@ -50,7 +51,7 @@ describe('Modified Dietz', () => {
     const i = input({ trades: [buy(1, 1, '2026-01-05', 10, 10), buy(2, 1, '2026-02-10', 5, 12)], today: '2026-05-01' });
     const r = monthlyReturn(i, '2026-02');
     expect(r).toMatchObject({ startCents: 10000, endCents: 18000, flowsCents: 6000, kind: 'estimated' });
-    expect(pct(r.ret)).toBe(14.43); // 20 / (100 + 60 × 18/28)
+    expect(pct(r.ret)).toBe(12.5); // 20 / (100 + 60)
   });
 
   const snap = (month: string, prices: Record<string, number>): MonthClose => ({ month, date: monthEndDate(month), source: 'worker', prices });
@@ -114,7 +115,7 @@ describe('cierres importados de otra app', () => {
   it('se usan cuando están el mes anterior y el propio y cuadran con tus compras', () => {
     const i = base([imp('2026-02', 10000), imp('2026-03', 20500)]);
     expect(monthlyReturn(i, '2026-03').kind).toBe('imported');
-    expect(pct(monthlyReturn(i, '2026-03').ret)).toBe(2.54); // (205 − 100 − 100) / (100 + 100 × 30/31)
+    expect(pct(monthlyReturn(i, '2026-03').ret)).toBe(2.5); // (205 − 100 − 100) / (100 + 100)
   });
   it('si falta uno de los dos extremos se ignoran y el mes se estima con tus compras', () => {
     const r = monthlyReturn(base([imp('2026-03', 5)]), '2026-03');
@@ -134,7 +135,7 @@ describe('cierres importados de otra app', () => {
     const i = base([imp('2026-02', 10000), snap('2026-03', { K1: 1100000 })]);
     const r = monthlyReturn(i, '2026-03');
     expect(r).toMatchObject({ kind: 'imported', startCents: 10000, endCents: 22000 });
-    expect(pct(r.ret)).toBe(10.16); // 20 / (100 + 100 × 30/31)
+    expect(pct(r.ret)).toBe(10); // 20 / (100 + 100)
   });
   it('real → sin foto: ese mes se estima, sin saltos falsos', () => {
     const i = base([snap('2026-03', { K1: 1100000 })]);
@@ -158,16 +159,42 @@ describe('cierres importados de otra app', () => {
 });
 
 describe('año', () => {
-  it('encadena los meses con dato, deja vacíos los sin dato y los futuros', () => {
-    const i = input({ trades: [buy(1, 1, '2026-02-01', 10, 10), buy(2, 1, '2026-03-01', 0.0001, 11)], today: '2026-04-10' });
-    const res = yearResults(i, 2026);
+  const snap = (month: string, price: number): MonthClose => ({ month, date: monthEndDate(month), source: 'worker', prices: { K1: price * 1e5 } });
+
+  it('es la ganancia entre lo invertido, como la enseña el banco, y no los meses encadenados', () => {
+    // 100 € que suben a 110 € y luego 900 € más que no se mueven: +10 € sobre 1.000 €, aunque el fondo haya subido un 10 %.
+    const i = input({ trades: [buy(1, 1, '2026-01-31', 10, 10), buy(2, 1, '2026-03-01', 900 / 11, 11)], today: '2026-03-20',
+      closes: [snap('2026-01', 10), snap('2026-02', 11)], currentValueCents: () => 101000 });
+    const y = yearReturn(i, 2026)!;
+    expect(y.gainCents).toBe(1000);
+    expect(pct(y.ret)).toBe(1);
+    expect(yearResults(i, 2026).reduce((s, r) => s + r.gainCents, 0)).toBe(y.gainCents); // los meses suman el año
+  });
+  it('el segundo año parte del valor al cierre de diciembre', () => {
+    const i = input({ trades: [buy(1, 1, '2025-11-05', 10, 10)], today: '2026-02-10', closes: [snap('2025-12', 12)], currentValueCents: () => 12600 });
+    expect(pct(yearReturn(i, 2025)!.ret)).toBe(20);
+    expect(yearReturn(i, 2026)).toEqual({ ret: 600 / 12000, gainCents: 600 });
+  });
+  it('si falta el cierre de diciembre usa el último precio conocido, no el de tu última compra', () => {
+    const i = input({ trades: [buy(1, 1, '2025-03-05', 10, 10)], today: '2026-02-10', closes: [snap('2025-11', 12)], currentValueCents: () => 12600 });
+    expect(pct(yearReturn(i, 2025)!.ret)).toBe(20);
+    expect(yearReturn(i, 2026)!.gainCents).toBe(600);
+  });
+  it('lo ganado en una venta cuenta', () => {
+    const i = input({ trades: [buy(1, 1, '2026-01-05', 10, 10), buy(2, 1, '2026-02-05', 10, 12, 'sell')], today: '2026-03-10' });
+    expect(yearReturn(i, 2026)).toEqual({ ret: 0.2, gainCents: 2000 });
+  });
+  it('una compra con fecha futura no cuenta todavía', () => {
+    const i = input({ trades: [buy(1, 1, '2026-01-05', 10, 10), buy(2, 1, '2026-03-25', 10, 10)], today: '2026-03-10', currentValueCents: () => 10500 });
+    expect(yearReturn(i, 2026)!.gainCents).toBe(500);
+  });
+  it('deja vacíos los meses sin dato y los futuros', () => {
+    const res = yearResults(input({ trades: [buy(1, 1, '2026-02-01', 10, 10)], today: '2026-04-10' }), 2026);
     expect(res).toHaveLength(12);
     expect(res[0].ret).toBeNull(); // enero
     expect(res[11].ret).toBeNull(); // diciembre (futuro)
-    const manual = res.filter((r) => r.ret !== null).reduce((a, r) => a * (1 + r.ret!), 1) - 1;
-    expect(yearReturn(res)).toBeCloseTo(manual, 12);
   });
   it('sin ningún dato no hay rentabilidad', () => {
-    expect(yearReturn(yearResults(input(), 2026))).toBeNull();
+    expect(yearReturn(input(), 2026)).toBeNull();
   });
 });
