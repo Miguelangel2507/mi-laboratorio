@@ -559,7 +559,7 @@ await step('rendimiento mensual en Cartera', async () => {
     await p.getByRole('button', { name: 'Guardar operación' }).click(); await p.waitForTimeout(300);
   }
   await p.goto(BASE + '#/investments'); await p.waitForTimeout(600);
-  check('la tarjeta circular ya no está y sí el rendimiento mensual', (await p.getByRole('heading', { name: 'Rendimiento mensual' }).count()) === 1 && (await p.locator('.recharts-wrapper').count()) === 0);
+  check('la tarjeta circular ya no está y sí el rendimiento mensual', (await p.getByRole('heading', { name: 'Rendimiento mensual' }).count()) === 1 && (await p.locator('.recharts-pie').count()) === 0);
   await p.getByRole('button', { name: 'Año anterior' }).click(); await p.waitForTimeout(300);
   check('febrero (primera compra) rinde +0,0 y marzo +6,5 estimado con el precio de tus compras', await cell('febrero', 'estimado').getByText('+0,0', { exact: true }).isVisible() && await cell('marzo', 'estimado').getByText('+6,5').isVisible(),
     (await p.getByRole('listitem').allInnerTexts()).join('|').replace(/\n/g, ' ').slice(0, 200));
@@ -600,6 +600,16 @@ await step('rendimiento mensual en Cartera', async () => {
   check('marzo (inicio importado, fin con foto real) sale +6,5 como «cierre importado»', await cell('marzo', 'cierre importado').getByText('+6,5').isVisible());
   check('la rentabilidad del año es la ganancia entre lo invertido: +25 € de 155 € = +16,13 %', await p.getByText(`Rentabilidad ${Y}`).isVisible() && await p.getByText('+16,13 %').isVisible());
   await shot('S08d-rendimiento-cierres.png');
+  const chart = p.getByRole('region', { name: 'Aportado y valor' });
+  check('el gráfico de aportado y valor pinta las dos series', await chart.locator('.recharts-area-curve').count() === 1 && await chart.locator('.recharts-line-curve').count() === 1);
+  check('la tabla accesible trae abril del año pasado: 155 € puestos, 180 € de valor, +25 €', /abril de \d{4}\s*155,00\s€\s*180,00\s€\s*\+25,00\s€/.test(await chart.locator('table').textContent()), (await chart.locator('table').textContent()).slice(0, 300));
+  await chart.scrollIntoViewIfNeeded(); await p.evaluate(() => window.scrollBy(0, 260)); await p.waitForTimeout(200);
+  const gap = (await p.getByRole('heading', { name: 'Posiciones' }).boundingBox()).y - (await chart.boundingBox()).y - (await chart.boundingBox()).height;
+  check('las posiciones van justo debajo del gráfico, sin hueco', gap >= 0 && gap < 60, `hueco: ${gap}`);
+  const box = await chart.locator('.recharts-wrapper').boundingBox();
+  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2); await p.waitForTimeout(200);
+  check('al tocar el gráfico sale el detalle del mes', await chart.locator('.recharts-tooltip-wrapper').getByText(/Ganado/).isVisible());
+  await shot('S08e-aportado-valor.png');
 });
 
 log('\nerrores de consola/página:', errors);
