@@ -157,4 +157,20 @@ export function yearResults(input: PerfInput, year: number): MonthResult[] {
   return out;
 }
 
+export interface HistoryPoint { month: string; investedCents: number; valueCents: number; estimated: boolean }
+
+/** Lo aportado (compras menos ventas) y lo que valía la cartera al cierre de cada mes, desde tu primera compra hasta hoy. */
+export function investedHistory(input: PerfInput): HistoryPoint[] {
+  const traded = new Set(input.assets.filter((a) => TRADED.has(a.type)).map((a) => a.id));
+  const first = sortTrades(input.trades.filter((t) => traded.has(t.assetId) && t.date <= input.today))[0];
+  if (!first) return [];
+  const now = monthOf(input.today);
+  const out: HistoryPoint[] = [{ month: now, investedCents: investedAt(input, input.today), valueCents: liveValue(input), estimated: false }];
+  for (let m = prevMonth(now); m >= monthOf(first.date); m = prevMonth(m)) {
+    const close = marketClose(input, m);
+    out.unshift({ month: m, investedCents: investedAt(input, monthEndDate(m)), valueCents: close?.cents ?? lastKnownValue(input, m), estimated: !close });
+  }
+  return out;
+}
+
 export const firstTradeYear = (trades: Trade[]) => (trades.length ? Number(sortTrades(trades)[0].date.slice(0, 4)) : null);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, MonthClose, Trade } from './db';
-import { marketClose, monthEndDate, monthlyReturn, prevMonth, yearResults, yearReturn, type PerfInput } from './performance';
+import { investedHistory, marketClose, monthEndDate, monthlyReturn, prevMonth, yearResults, yearReturn, type PerfInput } from './performance';
 
 const asset = (id: number, key = 'K' + id): Asset => ({ id, type: 'fund', key, name: key, currency: 'EUR' });
 const buy = (id: number, assetId: number, date: string, quantity: number, price: number, side: 'buy' | 'sell' = 'buy'): Trade =>
@@ -197,4 +197,24 @@ describe('año', () => {
   it('sin ningún dato no hay rentabilidad', () => {
     expect(yearReturn(input(), 2026)).toBeNull();
   });
+});
+
+describe('aportado frente a valor', () => {
+  const snap = (month: string, price: number): MonthClose => ({ month, date: monthEndDate(month), source: 'worker', prices: { K1: price * 1e5 } });
+
+  it('da un punto por mes desde la primera compra, sin saltarse los que no tienen compras', () => {
+    const i = input({ trades: [buy(1, 1, '2025-11-05', 10, 10), buy(2, 1, '2026-01-10', 5, 12), buy(3, 1, '2026-02-25', 5, 12)], today: '2026-02-20',
+      closes: [snap('2025-12', 11), snap('2026-01', 13)], currentValueCents: () => 21000 });
+    expect(investedHistory(i)).toEqual([
+      { month: '2025-11', investedCents: 10000, valueCents: 10000, estimated: true },
+      { month: '2025-12', investedCents: 10000, valueCents: 11000, estimated: false },
+      { month: '2026-01', investedCents: 16000, valueCents: 19500, estimated: false },
+      { month: '2026-02', investedCents: 16000, valueCents: 21000, estimated: false }, // la compra del 25 aún no cuenta
+    ]);
+  });
+  it('en un mes sin cierre usa el último precio conocido, y una venta baja lo aportado', () => {
+    const i = input({ trades: [buy(1, 1, '2026-01-05', 10, 10), buy(2, 1, '2026-03-05', 5, 12, 'sell')], today: '2026-04-20', closes: [snap('2026-01', 12)], currentValueCents: () => 6000 });
+    expect(investedHistory(i).map((p) => [p.investedCents, p.valueCents, p.estimated])).toEqual([[10000, 12000, false], [10000, 12000, true], [4000, 6000, true], [4000, 6000, false]]);
+  });
+  it('sin compras no hay historia', () => expect(investedHistory(input())).toEqual([]));
 });

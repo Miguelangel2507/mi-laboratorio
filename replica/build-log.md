@@ -36,3 +36,6 @@ Pruebas: 99 unitarias en la app, 28 en el servicio y el recorrido E2E ampliado.
 
 ## Rentabilidad de tu dinero en vez de la de los fondos
 A petición del usuario, «Rendimiento mensual» deja Dietz y los meses encadenados. Cada mes y el año usan la misma cuenta: ganado / (valor al empezar + compras del periodo), con los euros ganados debajo. El total del año coincide con el del banco. Sin cierre de diciembre, el año usa el último precio conocido de cada fondo.
+
+## Gráfico «Aportado y valor» (Cartera)
+Debajo de «Rendimiento mensual»: línea discontinua con lo aportado (compras menos ventas) y línea continua con el valor al cierre de cada mes; la distancia es lo ganado. Sin cierre de un mes se usa el último precio conocido y se marca como estimado. Lleva tabla para lectores de pantalla.

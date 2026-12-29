@@ -5,6 +5,7 @@ import { Plus, RefreshCw } from 'lucide-react';
 import { db } from '../lib/db';
 import { todayISO } from '../lib/domain';
 import type { PerfInput } from '../lib/performance';
+import InvestedChart from '../components/InvestedChart';
 import { MonthlyReturns } from '../components/MonthlyReturns';
 import { refreshQuotes } from '../lib/quotes';
 import { signedValue, TYPE_LABEL } from '../lib/invest';
@@ -81,6 +82,7 @@ export default function Investments() {
           </div>
 
           <MonthlyReturns input={perf} />
+          <InvestedChart input={perf} />
 
           <Section title="Posiciones">
             <Group>
