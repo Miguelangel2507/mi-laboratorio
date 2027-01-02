@@ -398,7 +398,7 @@ await step('plan de inversión mensual', async () => {
   await p.getByRole('button', { name: 'Guardar y leer' }).click(); await p.waitForTimeout(1500);
   const base = await nw();
   await p.goto(BASE + '#/investments/plan'); await p.waitForTimeout(500);
-  await p.getByLabel('Cuenta de origen').selectOption({ label: 'Nómina' });
+  await p.getByLabel('Cuenta general').selectOption({ label: 'Nómina' });
   const month = plusDays(0).slice(0, 7);
   for (const [fund, qty] of [['Fondo Demo', '100'], ['Fondo Manual', '50']]) {
     await p.getByLabel('Fondo de tu hoja').selectOption({ label: fund });
@@ -408,7 +408,15 @@ await step('plan de inversión mensual', async () => {
   }
   check('el plan crea 2 aportaciones pendientes', await p.getByText('Por confirmar (2)').isVisible());
   check('el aviso numérico sale en la pestaña Cartera', await p.getByRole('link', { name: /Cartera, 2 por confirmar/ }).isVisible());
+  check('ya no existe «Confirmar todas»', (await p.getByRole('button', { name: /Confirmar todas/ }).count()) === 0);
+  const fixed = p.getByLabel('Cuenta fija de Fondo Demo');
+  const names = (await fixed.locator('option').allInnerTexts()).filter((n) => n !== 'Cuenta general' && n !== 'Nómina');
+  await fixed.selectOption({ label: names[0] }); await p.waitForTimeout(400);
+  const chosen = (fund) => p.getByLabel(`Cuenta para ${fund}`).evaluate((s) => s.selectedOptions[0].text);
+  check('la aportación pendiente ya propone la cuenta fija del fondo', (await chosen('Fondo Demo')) === names[0], `${await chosen('Fondo Demo')} / ${names[0]}`);
+  check('el fondo sin cuenta fija usa la general', (await chosen('Fondo Manual')) === 'Nómina', await chosen('Fondo Manual'));
   await shot('S09-plan.png');
+  await p.getByLabel('Cuenta fija de Fondo Demo').scrollIntoViewIfNeeded(); await p.evaluate(() => window.scrollBy(0, 200)); await shot('S09c-plan-cuentas.png');
   check('pendientes NO cuentan en el patrimonio', (await nw()) === base, `${base}`);
   check('aviso en Inicio', await p.getByText(/2 aportaciones de tu plan por confirmar/).isVisible());
 
@@ -456,6 +464,7 @@ await step('el plan sobrevive a copia y restauración', async () => {
   await p.getByLabel('Archivo de copia').setInputFiles(S + '/backup2.json'); await p.waitForTimeout(900);
   await p.goto(BASE + '#/investments/plan'); await p.waitForTimeout(500);
   check('tras restaurar, el plan sigue ahí', await p.getByText('Fondo Demo').first().isVisible());
+  check('tras restaurar, conserva la cuenta fija', (await p.getByLabel('Cuenta fija de Fondo Demo').inputValue()) !== '');
 });
 
 await step('avisos: permiso, suscripción y envío al servicio (simulado)', async () => {

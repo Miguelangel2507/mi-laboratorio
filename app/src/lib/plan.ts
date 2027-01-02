@@ -1,4 +1,4 @@
-import { getSetting, type AppDB, type PlanConfig, type PlanRun } from './db';
+import { getSetting, type Account, type AppDB, type PlanConfig, type PlanItem, type PlanRun } from './db';
 import { addMonths, daysInMonth } from './dates';
 
 export const DEFAULT_PLAN: PlanConfig = { day: 1, accountId: null, active: true };
@@ -21,6 +21,12 @@ export function monthsFrom(start: string, end: string): string[] {
   const out: string[] = [];
   for (let m = start, guard = 0; m <= end && guard < 600; m = addMonths(`${m}-01`, 1).slice(0, 7), guard++) out.push(m);
   return out;
+}
+
+/** Cuenta que se propone al confirmar: la fija del fondo, si no la general del plan y, si ninguna sirve ya, la primera disponible. */
+export function planAccountId(item: Pick<PlanItem, 'accountId'>, cfg: Pick<PlanConfig, 'accountId'>, accounts: Pick<Account, 'id'>[]): number | null {
+  const usable = [item.accountId, cfg.accountId].find((id) => id != null && accounts.some((a) => a.id === id));
+  return usable ?? accounts[0]?.id ?? null;
 }
 
 /** Crea las aportaciones vencidas como «pendientes». Idempotente (índice único fondo+mes). */

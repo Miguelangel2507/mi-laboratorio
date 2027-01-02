@@ -39,3 +39,6 @@ A petición del usuario, «Rendimiento mensual» deja Dietz y los meses encadena
 
 ## Gráfico «Aportado y valor» (Cartera)
 Debajo de «Rendimiento mensual»: línea discontinua con lo aportado (compras menos ventas) y línea continua con el valor al cierre de cada mes; la distancia es lo ganado. Sin cierre de un mes se usa el último precio conocido y se marca como estimado. Lleva tabla para lectores de pantalla.
+
+## Plan mensual: cuenta fija por fondo
+Cada fondo del plan puede tener su cuenta («Sale de»); sin ella usa la cuenta general. Al confirmar se propone esa cuenta y se puede cambiar. Se quita «Confirmar todas».
