@@ -3,7 +3,7 @@ import { AppDB, setSetting, type Account, type Transaction } from './db';
 import { accountBalance, netWorth } from './domain';
 import { summarize } from './stats';
 import { computeNetWorth } from './portfolio';
-import { confirmRun, dueDateFor, generatePlanRuns, nextStartMonth, reopenRun, skipRun, undoRun } from './plan';
+import { confirmRun, dueDateFor, generatePlanRuns, nextStartMonth, planAccountId, reopenRun, skipRun, undoRun } from './plan';
 import { exportBackup, restoreBackup, validateBackup } from './backup';
 import { transactionsToCsv } from './csvio';
 import { nextDate, runRecurring } from './recurring';
@@ -172,6 +172,20 @@ describe('plan de inversión mensual', () => {
     expect(await d.trades.count()).toBe(0);
     expect(await d.transactions.count()).toBe(0);
     expect((await d.planRuns.get(r2.id!))!.status).toBe('pending');
+  });
+});
+
+describe('cuenta de cada fondo', () => {
+  const accounts = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  it('manda la cuenta fija del fondo y, si no tiene, la general del plan', () => {
+    expect(planAccountId({ accountId: 3 }, { accountId: 2 }, accounts)).toBe(3);
+    expect(planAccountId({ accountId: null }, { accountId: 2 }, accounts)).toBe(2);
+    expect(planAccountId({}, { accountId: 2 }, accounts)).toBe(2); // planes creados antes de esta opción
+  });
+  it('si la cuenta ya no existe pasa a la siguiente opción', () => {
+    expect(planAccountId({ accountId: 9 }, { accountId: 2 }, accounts)).toBe(2);
+    expect(planAccountId({ accountId: 9 }, { accountId: 8 }, accounts)).toBe(1);
+    expect(planAccountId({ accountId: 9 }, { accountId: 8 }, [])).toBeNull();
   });
 });
 

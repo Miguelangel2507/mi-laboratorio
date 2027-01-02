@@ -34,7 +34,11 @@ export interface Recurring {
 export interface NetWorthPoint { id?: number; period: 'month' | 'year'; label: string; valueCents: number }
 export interface FxRate { base: string; quote: string; rate: number; fetchedAt: string }
 export interface ImportBatch { id?: number; createdAt: string; count: number }
-export interface PlanItem { id?: number; assetKey: string; name: string; amountCents: number; startMonth: string; active: 0 | 1 }
+export interface PlanItem {
+  id?: number; assetKey: string; name: string; amountCents: number; startMonth: string; active: 0 | 1;
+  /** Cuenta fija de la que sale este fondo. Sin ella se usa la general del plan. */
+  accountId?: number | null;
+}
 export interface PlanRun {
   id?: number; itemId: number; month: string; dueDate: string; amountCents: number;
   status: 'pending' | 'confirmed' | 'skipped'; tradeId?: number; txId?: number; confirmedAt?: string;

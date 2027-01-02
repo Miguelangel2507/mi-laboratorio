@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { db, setSetting, type Account, type Asset, type PlanConfig, type PlanItem, type PlanRun, type Quote } from '../lib/db';
 import { todayISO } from '../lib/domain';
 import { parseDecimal, toCents } from '../lib/money';
-import { confirmRun, DEFAULT_PLAN, dueDateFor, generatePlanRuns, nextStartMonth, reopenRun, skipRun, undoRun } from '../lib/plan';
+import { confirmRun, DEFAULT_PLAN, dueDateFor, generatePlanRuns, nextStartMonth, planAccountId, reopenRun, skipRun, undoRun } from '../lib/plan';
 import { useMoney, useSetting } from '../lib/hooks';
 import { syncRemindersIfEnabled } from '../lib/alerts';
-import { Banner, BackHeader, Field, Group, Row, Section, Skeleton, Switch, fmtDate } from '../components/ui';
+import { BackHeader, Field, Group, Row, Section, Skeleton, Switch, fmtDate } from '../components/ui';
 
 const fmtPrice = (e5: number) => (e5 / 1e5).toString().replace('.', ',');
 const monthName = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
@@ -17,16 +17,17 @@ function suggestedPrice(key: string, quotes: Quote[], assets: Asset[]): number |
   return quotes.find((q) => q.key === key)?.priceE5 ?? assets.find((a) => a.key === key)?.manualPriceE5 ?? null;
 }
 
-function PendingCard({ run, item, price, accounts, defaultAccount }: {
-  run: PlanRun; item: PlanItem; price: number | null; accounts: Account[]; defaultAccount: number | null;
+function PendingCard({ run, item, price, eur, defaultAccount }: {
+  run: PlanRun; item: PlanItem; price: number | null; eur: Account[]; defaultAccount: number | null;
 }) {
   const money = useMoney();
   const today = todayISO();
-  const eur = accounts.filter((a) => a.currency === 'EUR');
   const [amount, setAmount] = useState((run.amountCents / 100).toFixed(2).replace('.', ','));
   const [date, setDate] = useState(run.dueDate > today ? today : run.dueDate);
   const [px, setPx] = useState(price ? fmtPrice(price) : '');
-  const [accountId, setAccountId] = useState<number | ''>(defaultAccount && eur.some((a) => a.id === defaultAccount) ? defaultAccount : (eur[0]?.id ?? ''));
+  // Mientras no la toques en la tarjeta, sigue a la cuenta fijada en el plan.
+  const [picked, setPicked] = useState<number | null>(null);
+  const accountId = picked ?? defaultAccount ?? '';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +59,7 @@ function PendingCard({ run, item, price, accounts, defaultAccount }: {
         <input className="field num" inputMode="decimal" value={px} onChange={(e) => setPx(e.target.value)} aria-label={`Precio de ${item.name}`} placeholder="0,00" />
       </Field>
       <Field label="Sale de la cuenta">
-        <select className="field" value={accountId} onChange={(e) => setAccountId(Number(e.target.value))} aria-label={`Cuenta para ${item.name}`}>
+        <select className="field" value={accountId} onChange={(e) => setPicked(Number(e.target.value))} aria-label={`Cuenta para ${item.name}`}>
           {eur.length === 0 && <option value="">No hay cuentas en EUR</option>}
           {eur.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
@@ -85,7 +86,6 @@ export default function PlanPage() {
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
   const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
   const today = todayISO();
 
   if (!cfg || !items || !runs || !quotes || !assets || !accounts) return <Skeleton h="h-40" />;
@@ -115,25 +115,10 @@ export default function PlanPage() {
     await generatePlanRuns(db, todayISO());
     setPick(''); setAmount(''); setStart('');
   }
-  async function confirmAll() {
-    setMsg('');
-    let ok = 0, left = 0;
-    for (const r of pending) {
-      const item = itemById.get(r.itemId)!;
-      const price = suggestedPrice(item.assetKey, quotes!, assets!);
-      const acc = cfg!.accountId && eur.some((a) => a.id === cfg!.accountId) ? cfg!.accountId : null;
-      if (!price || !acc) { left++; continue; }
-      try { await confirmRun(db, r.id!, { amountCents: r.amountCents, date: r.dueDate > todayISO() ? todayISO() : r.dueDate, priceE5: price, accountId: acc }, todayISO()); ok++; } catch { left++; }
-    }
-    setMsg(`${ok} confirmadas.${left ? ` ${left} necesitan que las revises (falta precio o cuenta).` : ''}`);
-  }
-  const canAll = pending.length > 1;
 
   return (
     <>
       <BackHeader title="Plan mensual" to="/investments" />
-      {msg && <Banner>{msg}</Banner>}
-
       <Section title={`Por confirmar (${pending.length})`} hint={pending.length > 0 ? 'Hasta que no confirmes una aportación, ese dinero no cuenta en tu patrimonio.' : undefined}>
         {pending.length === 0 ? (
           <div className="card p-4 text-footnote text-text-muted">
@@ -141,10 +126,9 @@ export default function PlanPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {canAll && <button className="btn-secondary" onClick={confirmAll}>Confirmar todas con los datos por defecto</button>}
             {pending.map((r) => {
               const item = itemById.get(r.itemId)!;
-              return <PendingCard key={r.id} run={r} item={item} price={suggestedPrice(item.assetKey, quotes, assets)} accounts={accounts} defaultAccount={cfg.accountId} />;
+              return <PendingCard key={r.id} run={r} item={item} price={suggestedPrice(item.assetKey, quotes, assets)} eur={eur} defaultAccount={planAccountId(item, cfg, eur)} />;
             })}
           </div>
         )}
@@ -163,21 +147,21 @@ export default function PlanPage() {
             </select>
           </label>
           <label className="flex min-h-tap items-center justify-between gap-3 px-4">
-            <span>Cuenta de origen</span>
-            <select className="max-w-[55%] bg-transparent text-right text-text-muted outline-none" value={cfg.accountId ?? ''} aria-label="Cuenta de origen"
+            <span>Cuenta general</span>
+            <select className="max-w-[55%] bg-transparent text-right text-text-muted outline-none" value={cfg.accountId ?? ''} aria-label="Cuenta general"
               onChange={(e) => saveCfg({ ...cfg, accountId: e.target.value === '' ? null : Number(e.target.value) })}>
               <option value="">Elegir al confirmar</option>
               {eur.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
         </Group>
-        <p className="mt-2 text-footnote text-text-muted">Puedes cambiar la cuenta, la fecha, el importe y el precio en cada aportación al confirmarla.</p>
+        <p className="mt-2 text-footnote text-text-muted">Cada fondo puede tener su propia cuenta fija; los demás usan la general. Al confirmar puedes cambiar la cuenta, la fecha, el importe y el precio.</p>
 
         {items.length > 0 && (
           <div className="mt-4">
             <Group>
               {items.map((i) => (
-                <ItemRow key={i.id} item={i} />
+                <ItemRow key={i.id} item={i} eur={eur} />
               ))}
             </Group>
           </div>
@@ -235,32 +219,43 @@ export default function PlanPage() {
   );
 }
 
-function ItemRow({ item }: { item: PlanItem }) {
+function ItemRow({ item, eur }: { item: PlanItem; eur: Account[] }) {
   const [v, setV] = useState((item.amountCents / 100).toFixed(2).replace('.', ','));
   const [edit, setEdit] = useState(false);
   const money = useMoney();
   return (
-    <div className="flex min-h-tap items-center justify-between gap-3 px-4 py-2">
-      <div className="min-w-0">
-        <p className="truncate">{item.name}</p>
-        <p className="text-footnote text-text-muted">desde {item.startMonth}{item.active ? '' : ' · pausado'}</p>
-      </div>
-      {edit ? (
-        <form className="flex items-center gap-2" noValidate onSubmit={async (e) => {
-          e.preventDefault(); const c = toCents(v);
-          if (c === null || c <= 0) return;
-          await db.planItems.update(item.id!, { amountCents: c }); setEdit(false);
-        }}>
-          <input aria-label={`Cantidad de ${item.name}`} className="field num w-24" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />
-          <button className="min-h-tap font-semibold text-accent" type="submit">OK</button>
-        </form>
-      ) : (
-        <div className="flex shrink-0 items-center gap-2">
-          <button className="num min-h-tap" onClick={() => setEdit(true)} aria-label={`Cambiar cantidad de ${item.name}`}>{money(item.amountCents, 'EUR')}</button>
-          <button className="min-h-tap text-footnote text-text-muted" onClick={() => db.planItems.update(item.id!, { active: item.active ? 0 : 1 })}>{item.active ? 'Pausar' : 'Activar'}</button>
-          <DangerInline id={item.id!} />
+    <div className="px-4 py-2">
+      <div className="flex min-h-tap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate">{item.name}</p>
+          <p className="text-footnote text-text-muted">desde {item.startMonth}{item.active ? '' : ' · pausado'}</p>
         </div>
-      )}
+        {edit ? (
+          <form className="flex items-center gap-2" noValidate onSubmit={async (e) => {
+            e.preventDefault(); const c = toCents(v);
+            if (c === null || c <= 0) return;
+            await db.planItems.update(item.id!, { amountCents: c }); setEdit(false);
+          }}>
+            <input aria-label={`Cantidad de ${item.name}`} className="field num w-24" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />
+            <button className="min-h-tap font-semibold text-accent" type="submit">OK</button>
+          </form>
+        ) : (
+          <div className="flex shrink-0 items-center gap-2">
+            <button className="num min-h-tap" onClick={() => setEdit(true)} aria-label={`Cambiar cantidad de ${item.name}`}>{money(item.amountCents, 'EUR')}</button>
+            <button className="min-h-tap text-footnote text-text-muted" onClick={() => db.planItems.update(item.id!, { active: item.active ? 0 : 1 })}>{item.active ? 'Pausar' : 'Activar'}</button>
+            <DangerInline id={item.id!} />
+          </div>
+        )}
+      </div>
+      <label className="flex min-h-tap items-center justify-between gap-3 text-footnote text-text-muted">
+        <span>Sale de</span>
+        <select className="min-h-tap max-w-[65%] bg-transparent text-right font-semibold text-accent outline-none" aria-label={`Cuenta fija de ${item.name}`}
+          value={eur.some((a) => a.id === item.accountId) ? item.accountId! : ''}
+          onChange={(e) => db.planItems.update(item.id!, { accountId: e.target.value === '' ? null : Number(e.target.value) })}>
+          <option value="">Cuenta general</option>
+          {eur.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </label>
     </div>
   );
 }
